@@ -1,10 +1,15 @@
+Smot's Plugins - a hub of toggleable FFXIV (Dalamud) modules.
+Designed and maintained by smot smot.
+Code co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+
+
 > ⚠️ **Don't click Fork!**
 > 
 > This is a GitHub Template repo. If you want to use this for a plugin, [use this template][new-repo] to make a new repo!
 >
-> ![image](https://github.com/goatcorp/SmotPlugins/assets/16760685/d9732094-e1ed-4769-a70b-58ed2b92580c)
+> ![image](https://github.com/goatcorp/SamplePlugin/assets/16760685/d9732094-e1ed-4769-a70b-58ed2b92580c)
 
-# SmotPlugins
+# SamplePlugin
 
 [![Use This Template badge](https://img.shields.io/badge/Use%20This%20Template-0?logo=github&labelColor=grey)][new-repo]
 
@@ -40,7 +45,7 @@ To begin, [clone this template repository][new-repo] to your own GitHub account.
 
 Be sure to also check out the [Dalamud Developer Docs][dalamud-docs] for helpful information about building your own plugin. The Developer Docs includes helpful information about all sorts of things, including [how to submit][submit] your newly-created plugin to the official repository. Assuming you use this template repository, the provided project build configuration and license are already chosen to make everything a breeze.
 
-[new-repo]: https://github.com/new?template_name=SmotPlugins&template_owner=goatcorp
+[new-repo]: https://github.com/new?template_name=SamplePlugin&template_owner=goatcorp
 [dalamud-docs]: https://dalamud.dev
 [submit]: https://dalamud.dev/plugin-publishing/submission
 

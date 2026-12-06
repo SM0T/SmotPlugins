@@ -1,0 +1,9 @@
+{
+  "Author": "smot smot",
+  "Name": "Smot's Plugins",
+  "InternalName": "SmotPlugins",
+  "Punchline": "A hub of small quality-of-life modules you can switch on and off.",
+  "Description": "Smot's Plugins is a hub plugin that bundles several modules, each individually toggleable. Includes a market board module with item groups and outlier-resistant price summaries (data from Universalis). Commands: /smot (hub), /smotmb (market board).",
+  "Tags": ["market board", "utility", "universalis"],
+  "ApplicableVersion": "any"
+}

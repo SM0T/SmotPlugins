@@ -1,21 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IMPORTANT: the SDK line below is a PLACEHOLDER. Dalamud bumps its SDK version with each API
+  level, and I can't verify the current one from here. Use the goatcorp/SamplePlugin template
+  (GitHub: "Use this template") and copy ITS first line, which has the right version, e.g.
+      <Project Sdk="Dalamud.NET.Sdk/<version from the template>">
+  The Dalamud.NET.Sdk does the heavy lifting: it references Dalamud, ImGui and Lumina for you
+  and finds your local Dalamud install, so this file stays tiny.
+  <Project Sdk="Dalamud.NET.Sdk/REPLACE_WITH_VERSION_FROM_TEMPLATE">
+-->
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.0.0.1</Version>
-    <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
-    <Author>your name here</Author>
-    <Name>Sample Plugin</Name>
-    <Punchline>A short one-liner that shows up in /xlplugins.</Punchline>
-    <Description>A brief overview of what your plugin does, highlighting its key features.
-This is shown when the user expands the plugin entry in /xlplugins.</Description>
-    <RepoUrl>https://github.com/goatcorp/SmotPlugins</RepoUrl>
-    <Tags>sample;plugin;goats</Tags>
+    <Version>0.1.0.0</Version>
+    <Description>Smot's Plugins hub</Description>
+    <PackageProjectUrl>https://github.com/SM0T/SmotPlugins</PackageProjectUrl>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
-
-  <ItemGroup>
-    <Content Include="..\Data\goat.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Visible>false</Visible>
-    </Content>
-  </ItemGroup>
 </Project>
