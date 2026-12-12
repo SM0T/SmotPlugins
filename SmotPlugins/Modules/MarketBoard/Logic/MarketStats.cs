@@ -15,7 +15,19 @@ namespace SmotPlugins.Modules.MarketBoard;
 // safe to hand between threads (network thread builds it, UI thread reads it).
 public sealed record Listing(long PricePerUnit, int Quantity, bool IsHq, string World, DateTimeOffset LastReview);
 
-public sealed record MarketSnapshot(uint ItemId, IReadOnlyList<Listing> Listings, DateTimeOffset LastUpload);
+// One completed sale (from Universalis's recent history). The buyer's name is deliberately NOT
+// kept: we don't need it, and not storing data you don't need is the safest privacy policy.
+public sealed record Sale(long PricePerUnit, int Quantity, bool IsHq, string World, DateTimeOffset Time);
+
+// IDEA: OPTIONAL RECORD PARAMETERS. Sales and SalesPerDay have defaults, so every place that
+// already built a MarketSnapshot with three arguments still compiles unchanged. Adding a field
+// without breaking existing callers is how APIs grow safely.
+public sealed record MarketSnapshot(
+    uint ItemId,
+    IReadOnlyList<Listing> Listings,
+    DateTimeOffset LastUpload,
+    IReadOnlyList<Sale>? Sales = null,
+    double SalesPerDay = 0);
 
 public sealed record PriceSummary(
     int TotalListings,
@@ -107,6 +119,11 @@ public static class MarketStats
         return new PriceSummary(all.Count, trusted.Count, avg, nearest, lowest, outliers,
             pct, label, size, fresh, spread, floor, clean);
     }
+
+    // The typical recent sale price (median, so one 1-gil dump or 9,999,999 fluke can't skew it).
+    // Null when there are no sales.
+    public static double? MedianSalePrice(IReadOnlyList<Sale>? sales) =>
+        sales is { Count: > 0 } ? Median(sales.Select(x => (double)x.PricePerUnit).ToList()) : null;
 
     private static double Median(List<double> values)
     {

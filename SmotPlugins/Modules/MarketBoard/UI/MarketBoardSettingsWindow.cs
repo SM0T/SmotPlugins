@@ -18,21 +18,21 @@ internal sealed class MarketBoardSettingsWindow : Window
 {
     private readonly Configuration config;
     private readonly WorldDirectory directory;
-    private readonly Action<int, int> onMaxRowsChanged;   // (oldRows, newRows)
+    private readonly Action onLayoutChanged;          // any setting that changes the window's height
     private readonly Action onOutlierRangeChanged;
 
     private MarketBoardSettings S => config.MarketBoard;
 
     public MarketBoardSettingsWindow(Configuration config, WorldDirectory directory,
-        Action<int, int> onMaxRowsChanged, Action onOutlierRangeChanged)
+        Action onLayoutChanged, Action onOutlierRangeChanged)
         : base("Market Board Settings###SmotMarketBoardSettings")
     {
         this.config = config;
         this.directory = directory;
-        this.onMaxRowsChanged = onMaxRowsChanged;
+        this.onLayoutChanged = onLayoutChanged;
         this.onOutlierRangeChanged = onOutlierRangeChanged;
 
-        Size = new Vector2(440, 330);
+        Size = new Vector2(480, 520);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
@@ -45,8 +45,7 @@ internal sealed class MarketBoardSettingsWindow : Window
         ImGui.Separator();
 
         // IDEA: CASCADING DROPDOWNS. Each level's options depend on the level above, and picking
-        // a higher level resets everything below it (changing region makes the old data center
-        // meaningless). The data is a tree: region > data center > world.
+        // a higher level resets everything below it. The data is a tree: region > DC > world.
         if (Combo("Region##region", S.Region, null, directory.Regions(), out var region))
         {
             S.Region = region; S.DataCenter = ""; S.World = "";
@@ -59,7 +58,6 @@ internal sealed class MarketBoardSettingsWindow : Window
             config.Save();
         }
 
-        // A world only makes sense once a data center is chosen, so grey it out until then.
         ImGui.BeginDisabled(S.DataCenter.Length == 0);
         if (Combo("World##world", S.World, "(whole data center)", directory.WorldsIn(S.DataCenter), out var world))
         {
@@ -68,7 +66,6 @@ internal sealed class MarketBoardSettingsWindow : Window
         }
         ImGui.EndDisabled();
 
-        // The resolved rule, shown in plain words so there's no guessing what Refresh will use.
         ImGui.TextDisabled($"Prices will use: {S.ResolveScope()}");
 
         if (directory.Loading) ImGui.TextDisabled("Loading world list...");
@@ -79,24 +76,35 @@ internal sealed class MarketBoardSettingsWindow : Window
         if (ImGui.Button("Reload world list")) directory.Reload();
         ImGui.EndDisabled();
 
-        // ---- Display -------------------------------------------------------------------
+        // ---- Layout --------------------------------------------------------------------
         ImGui.Spacing();
-        ImGui.TextUnformatted("Display");
+        ImGui.TextUnformatted("Layout");
         ImGui.Separator();
 
-        var rows = S.MaxRows;
-        ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderInt("Max rows shown##rows", ref rows, 3, 30))
+        // CHANGED: one list-height setting instead of two. The item list is ALWAYS this many rows
+        // tall (blank when you have fewer items, scrolling when you have more), so nothing below
+        // it ever moves and the window is always sized for exactly what's in it.
+        if (IntSlider("List height##listrows", S.ListRows, 3, 30, out var listRows))
         {
-            var old = S.MaxRows;
-            S.MaxRows = rows;
-            onMaxRowsChanged(old, rows);      // the main window grows/shrinks by the difference
+            S.ListRows = listRows;
+            onLayoutChanged();
         }
-        if (ImGui.IsItemDeactivatedAfterEdit()) config.Save();   // save when the drag ENDS, not every frame
+        Hint("How many rows tall the item list is. Fewer items leave blank space, more items scroll.");
 
-        // ---- Price filtering -----------------------------------------------------------
+        if (IntSlider("Search results rows##editrows", S.EditRows, 3, 15, out var editRows))
+        {
+            S.EditRows = editRows;
+            onLayoutChanged();
+        }
+        Hint("Height of the search results list.");
+
+        if (IntSlider("Max search results##maxsearch", S.MaxSearchResults, 10, 500, out var maxSearch))
+            S.MaxSearchResults = maxSearch;
+        Hint("Extra matches are cut off; type more letters to narrow the search.");
+
+        // ---- Prices --------------------------------------------------------------------
         ImGui.Spacing();
-        ImGui.TextUnformatted("Price filtering");
+        ImGui.TextUnformatted("Prices");
         ImGui.Separator();
 
         var range = S.OutlierRange;
@@ -107,13 +115,34 @@ internal sealed class MarketBoardSettingsWindow : Window
             onOutlierRangeChanged();          // recalculates from data we already have: no new requests
         }
         if (ImGui.IsItemDeactivatedAfterEdit()) config.Save();
-        ImGui.TextDisabled("Listings more than this many times above or below the median price are ignored.");
-        ImGui.TextDisabled("Lower = stricter. Higher = keeps more of a fast-falling market.");
+        Hint("Listings this many times above/below the median are ignored. Higher keeps more of a falling market.");
+
+        // Floor of 30s: below that you'd mostly be re-downloading identical data from a free service.
+        if (IntSlider("Refresh cooldown##cooldown", S.RefreshCooldownSeconds, 30, 900, out var cooldown, "%d s"))
+            S.RefreshCooldownSeconds = cooldown;
+        Hint("Refresh skips items fetched more recently than this.");
+    }
+
+    // Grey helper text that wraps instead of running off the edge of the window.
+    private static void Hint(string text)
+    {
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextDisabled(text);
+        ImGui.PopTextWrapPos();
+    }
+
+    // A slider that saves when the drag ENDS (not 60 times a second while dragging).
+    // Returns true on every frame the value changes; the new value comes back in `result`.
+    private bool IntSlider(string label, int value, int min, int max, out int result, string format = "%d")
+    {
+        result = value;
+        ImGui.SetNextItemWidth(200);
+        var changed = ImGui.SliderInt(label, ref result, min, max, format);
+        if (ImGui.IsItemDeactivatedAfterEdit()) config.Save();
+        return changed;
     }
 
     // A reusable dropdown. `noneLabel` (if given) adds a first choice that means "not set".
-    // Returns true on the frame the user picks something, with the pick in `chosen`.
-    // IDEA: three dropdowns that differ only in data are one function called three times.
     private static bool Combo(string label, string current, string? noneLabel,
         IReadOnlyList<string> options, out string chosen)
     {

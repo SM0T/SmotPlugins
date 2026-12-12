@@ -20,6 +20,10 @@ public sealed class UniversalisClient : IDisposable
 {
     // IDEA: ONE long-lived HttpClient, reused for every request. Creating a new one per call
     // leaks sockets (a classic production bug). In ASP.NET you'd get this from IHttpClientFactory.
+    // How many recent sales to ask for per item. It rides along in the SAME request as the listings,
+    // so history costs no extra calls, only a slightly bigger response.
+    private const int HistoryEntries = 20;
+
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     public UniversalisClient()
@@ -40,7 +44,7 @@ public sealed class UniversalisClient : IDisposable
         foreach (var chunk in itemIds.Distinct().Chunk(100))
         {
             var url = $"https://universalis.app/api/v2/{Uri.EscapeDataString(scope)}/{string.Join(',', chunk)}" +
-                      "?listings=40&entries=0";     // 40 cheapest listings, skip sale history (we don't use it yet)
+                      $"?listings=40&entries={HistoryEntries}";     // 40 cheapest listings + the most recent sales (same request, no extra cost)
 
             // `await` frees the thread while the network works. The game never freezes on our request.
             using var response = await http.GetAsync(url, ct);
@@ -139,7 +143,26 @@ public sealed class UniversalisClient : IDisposable
             }
         }
 
-        return new MarketSnapshot(id, listings, DateTimeOffset.FromUnixTimeMilliseconds(lastUpload));
+        // Recent sales: same defensive style as above. (Note we never read buyerName.)
+        var sales = new List<Sale>();
+        if (e.TryGetProperty("recentHistory", out var history) && history.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var h in history.EnumerateArray())
+            {
+                sales.Add(new Sale(
+                    PricePerUnit: h.GetProperty("pricePerUnit").GetInt64(),
+                    Quantity: h.TryGetProperty("quantity", out var q) ? q.GetInt32() : 1,
+                    IsHq: h.TryGetProperty("hq", out var hq) && hq.GetBoolean(),
+                    World: h.TryGetProperty("worldName", out var w) ? w.GetString() ?? "" : "",
+                    Time: DateTimeOffset.FromUnixTimeSeconds(h.TryGetProperty("timestamp", out var t) ? t.GetInt64() : 0)));
+            }
+        }
+
+        // Average units sold per day, as calculated by Universalis. Can be missing or null.
+        var perDay = e.TryGetProperty("regularSaleVelocity", out var vel) && vel.ValueKind == JsonValueKind.Number
+            ? vel.GetDouble() : 0;
+
+        return new MarketSnapshot(id, listings, DateTimeOffset.FromUnixTimeMilliseconds(lastUpload), sales, perDay);
     }
 
     public void Dispose() => http.Dispose();

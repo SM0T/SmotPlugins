@@ -12,10 +12,25 @@ using Lumina.Excel.Sheets;   // NOTE: older Dalamud versions used Lumina.Excel.G
 
 namespace SmotPlugins.Modules.MarketBoard;
 
+// The extra details shown when you hover an item.
+internal sealed record ItemInfo(
+    string Description, uint ItemLevel, string Category,
+    byte Rarity, uint RequiredLevel, string Jobs, uint StackSize,
+    uint VendorSell, bool IsUnique)
+{
+    public static readonly ItemInfo Empty = new("", 0, "", 1, 0, "", 1, 0, false);
+}
+
 internal sealed class ItemCatalog
 {
     private List<(uint Id, string Name)>? items;
     private Dictionary<uint, string>? names;
+    private Dictionary<uint, uint>? icons;     // item id -> icon id (the picture)
+
+    // IDEA: LOAD CHEAP DATA UP FRONT, EXPENSIVE DATA ON DEMAND. Names and icon ids are tiny, so
+    // we index all ~40k items once. Descriptions are long text, so we only read one when you
+    // actually hover that item, then remember it. (Same trade-off as a database "lazy load".)
+    private readonly Dictionary<uint, ItemInfo> infoCache = new();
 
     // IDEA: LAZY INITIALIZATION. Loading ~40k rows costs a moment, and many sessions never
     // search for items at all. So we build the index the first time someone asks and reuse
@@ -27,6 +42,7 @@ internal sealed class ItemCatalog
         var sheet = Plugin.DataManager.GetExcelSheet<Item>();
         items = new List<(uint, string)>();
         names = new Dictionary<uint, string>();
+        icons = new Dictionary<uint, uint>();
 
         foreach (var row in sheet)
         {
@@ -35,6 +51,7 @@ internal sealed class ItemCatalog
             if (string.IsNullOrWhiteSpace(name)) continue;  // lots of placeholder rows have empty names
             items.Add((row.RowId, name));
             names[row.RowId] = name;
+            icons[row.RowId] = row.Icon;
         }
     }
 
@@ -44,18 +61,86 @@ internal sealed class ItemCatalog
         return names!.TryGetValue(id, out var n) ? n : $"Item #{id}";
     }
 
-    // Plain substring search, case-insensitive. Fine for ~40k rows.
-    // IDEA: if this ever felt slow you'd reach for an index (trie, n-gram, or a search lib).
-    // But measure first: "premature optimization is the root of all evil" is advice about exactly this.
-    public List<(uint Id, string Name)> Search(string query, int max)
+    // The icon id for an item's picture (0 = none).
+    public uint IconOf(uint id)
     {
         EnsureLoaded();
+        return icons!.TryGetValue(id, out var icon) ? icon : 0;
+    }
+
+    // Hover details: description, item level, category. Read from the game data on first request.
+    public ItemInfo GetInfo(uint id)
+    {
+        if (infoCache.TryGetValue(id, out var cached)) return cached;
+
+        var info = ItemInfo.Empty;
+        var sheet = Plugin.DataManager.GetExcelSheet<Item>();
+        if (sheet.TryGetRow(id, out var row))
+        {
+            info = new ItemInfo(
+                row.Description.ExtractText(),
+                row.LevelItem.RowId,
+                row.ItemUICategory.ValueNullable?.Name.ExtractText() ?? "",
+                row.Rarity,
+                row.LevelEquip,
+                row.ClassJobCategory.ValueNullable?.Name.ExtractText() ?? "",
+                row.StackSize,
+                row.PriceLow,                // PriceLow = what a vendor PAYS YOU for it (PriceMid is what they charge)
+                row.IsUnique);
+        }
+
+        infoCache[id] = info;
+        return info;
+    }
+
+    // Is this a real, market-tradable item? (Untradable items are filtered out when we load.)
+    public bool Contains(uint id)
+    {
+        EnsureLoaded();
+        return names!.ContainsKey(id);
+    }
+
+    // Turn a TYPED name into exactly one item, for commands like /smotmb add food "iron ore".
+    // Rules: an exact name match wins; otherwise a partial match is accepted only if it is
+    // UNIQUE; otherwise we explain why not. IDEA: when guessing what a human meant, accept the
+    // obvious and refuse the ambiguous. Silently picking one of five matches is how bugs happen.
+    public bool TryResolve(string text, out uint id, out string name, out string problem)
+    {
+        EnsureLoaded();
+        id = 0; name = ""; problem = "";
+
+        var q = text.Trim();
+        if (q.Length == 0) { problem = "empty item name."; return false; }
+
+        var exact = items!.Where(i => i.Name.Equals(q, StringComparison.OrdinalIgnoreCase)).Take(1).ToList();
+        if (exact.Count == 1) { id = exact[0].Id; name = exact[0].Name; return true; }
+
+        var partial = items!.Where(i => i.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        if (partial.Count == 1) { id = partial[0].Id; name = partial[0].Name; return true; }
+
+        problem = partial.Count == 0
+            ? $"\"{q}\": no tradable item with that name."
+            : $"\"{q}\" matches several items, be more specific.";
+        return false;
+    }
+
+    // Plain substring search, case-insensitive. Fine for ~40k rows.
+    // `total` reports how many items matched in all, even though only `max` are returned, so the
+    // UI can say "showing 50 of 312". IDEA: return the TOTAL alongside the PAGE. Every paginated
+    // API (search engines, REST endpoints) does this so the user knows what they're not seeing.
+    public List<(uint Id, string Name)> Search(string query, int max, out int total)
+    {
+        EnsureLoaded();
+        total = 0;
         if (string.IsNullOrWhiteSpace(query)) return new();
 
-        return items!
+        var matches = items!
             .Where(i => i.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderBy(i => i.Name.Length)    // shorter names first: "Iron Ore" before "Iron Ore Bundle"
-            .Take(max)
+            .ThenBy(i => i.Name)
             .ToList();
+
+        total = matches.Count;
+        return matches.Take(max).ToList();
     }
 }

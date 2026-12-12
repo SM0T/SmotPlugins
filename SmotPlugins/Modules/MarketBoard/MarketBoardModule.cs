@@ -5,6 +5,7 @@
 // =====================================================================================
 
 using System;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 
@@ -14,15 +15,34 @@ public sealed class MarketBoardModule : IModule
 {
     private const string CommandName = "/smotmb";
 
+    private static readonly string[] HelpLines =
+    {
+        "/smotmb : open the market board",
+        "/smotmb settings : open the settings",
+        "/smotmb create <name> [\"item, item\"] : make a group, optionally filled by item name",
+        "/smotmb add <group> \"item, item\" : add items by name",
+        "/smotmb delete <name> : delete a group",
+        "/smotmb rename <old> > <new> : rename a group",
+        "/smotmb listen [group] : add items you link in Echo chat (type /e first). /smotmb stop to finish",
+        "/smotmb export [group] : copy a share code for a group to your clipboard",
+        "/smotmb import <code> : import a shared group from a share code",
+    };
+
     private readonly Configuration config;
     private readonly WindowSystem windows;
     private readonly UniversalisClient client = new();
     private readonly ItemCatalog catalog = new();
     private readonly GroupManager groups;
+    private readonly ChatItemListener listener;
 
     private MarketBoardWindow? window;
     private MarketBoardSettingsWindow? settings;
     private WorldDirectory? directory;
+
+    // A command runs outside the UI's draw frame, but the clipboard is an ImGui call, so the
+    // command only QUEUES the text and the next draw frame copies it.
+    private string? pendingCopy;
+    private string pendingCopyMessage = "";
 
     public string Id => "market-board";       // saved in config: NEVER change after release
     public string Name => "Market Board Groups";
@@ -32,21 +52,23 @@ public sealed class MarketBoardModule : IModule
     {
         this.config = config;
         this.windows = windows;
-        groups = new GroupManager(config);
+        groups = new GroupManager(config, catalog);
+        listener = new ChatItemListener(groups, catalog, Say);
     }
 
     public void Enable()
     {
         directory = new WorldDirectory(config, client);
-        window = new MarketBoardWindow(config, client, catalog, groups, OpenSettings);
-        settings = new MarketBoardSettingsWindow(config, directory, window.OnMaxRowsChanged, window.RecomputeSummaries);
+        window = new MarketBoardWindow(config, client, catalog, groups, listener, OpenSettings);
+        settings = new MarketBoardSettingsWindow(config, directory, window.OnLayoutChanged, window.RecomputeSummaries);
 
         windows.AddWindow(window);
         windows.AddWindow(settings);
+        Plugin.PluginInterface.UiBuilder.Draw += DrainClipboard;
 
         Plugin.CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the market board. Also: /smotmb create <name> | delete <name> | settings",
+            HelpMessage = "Open the market board. Type /smotmb help for all commands.",
         });
     }
 
@@ -54,6 +76,8 @@ public sealed class MarketBoardModule : IModule
     public void Disable()
     {
         Plugin.CommandManager.RemoveHandler(CommandName);
+        Plugin.PluginInterface.UiBuilder.Draw -= DrainClipboard;
+        listener.Stop();                       // unsubscribe from chat
 
         if (settings is not null) { windows.RemoveWindow(settings); settings = null; }
         if (window is not null) { windows.RemoveWindow(window); window.Dispose(); window = null; }
@@ -73,8 +97,8 @@ public sealed class MarketBoardModule : IModule
 
     // =================================================================================
     // CHAT COMMAND:  /smotmb [subcommand] [arguments]
-    // Split the text into the first word (the subcommand) and everything after it (the
-    // argument, so group names can contain spaces: /smotmb create Crafting Mats).
+    // The first word is the subcommand; everything after it is the argument, so group names can
+    // contain spaces:  /smotmb create Crafting Mats "iron ore, copper ore"
     // =================================================================================
     private void OnCommand(string command, string args)
     {
@@ -83,28 +107,139 @@ public sealed class MarketBoardModule : IModule
         var sub = (space < 0 ? text : text[..space]).ToLowerInvariant();
         var rest = space < 0 ? "" : text[(space + 1)..].Trim();
 
+        // Each case has its own braces so its variables stay private to it.
         switch (sub)
         {
             case "":
                 Open();
                 break;
-            case "create":
-                Say(groups.Create(rest).Message);
+
+            case "help":
+                foreach (var line in HelpLines) Say(line);
                 break;
-            case "delete":
-                Say(groups.Delete(rest).Message);
-                break;
+
             case "settings":
                 OpenSettings();
                 break;
+
+            case "create":
+            {
+                SplitNameAndItems(rest, out var name, out var itemText);
+                var (ok, message) = groups.Create(name);
+                if (!ok) { Say(message); break; }
+
+                var group = groups.Get(name)!;
+                Say(itemText.Length > 0 ? $"{message} {AddNames(group, itemText)}" : message);
+                break;
+            }
+
+            case "add":
+            {
+                SplitNameAndItems(rest, out var name, out var itemText);
+                var group = groups.Get(name);
+                if (group is null) Say($"No group named \"{name}\".");
+                else if (itemText.Length == 0) Say("Usage: /smotmb add <group> \"item, item\"");
+                else Say(AddNames(group, itemText));
+                break;
+            }
+
+            case "delete":
+                Say(groups.Delete(rest).Message);
+                break;
+
+            case "rename":
+            {
+                // "old name > new name": the > separator lets both names contain spaces.
+                var parts = rest.Split('>', 2, StringSplitOptions.TrimEntries);
+                Say(parts.Length == 2 ? groups.Rename(parts[0], parts[1]).Message
+                                      : "Usage: /smotmb rename <old name> > <new name>");
+                break;
+            }
+
+            case "export":
+            {
+                var group = rest.Length == 0 ? groups.Selected : groups.Get(rest);
+                if (group is null)
+                {
+                    Say(rest.Length == 0 ? "No group selected." : $"No group named \"{rest}\".");
+                    break;
+                }
+
+                pendingCopy = GroupShare.Export(group);
+                pendingCopyMessage = $"Share code for \"{group.Name}\" copied to your clipboard ({pendingCopy.Length} characters)." +
+                    (pendingCopy.Length > 400 ? " That may be too long to paste into the chat box; use Import from clipboard in the window." : "");
+                break;
+            }
+
+            case "import":
+                Say(groups.Import(rest).Message);
+                break;
+
+            case "listen":
+            {
+                // /smotmb listen        -> the group currently selected in the window
+                // /smotmb listen Food   -> that group (created first if it doesn't exist)
+                ItemGroup? group;
+                if (rest.Length == 0) group = groups.Selected;
+                else
+                {
+                    group = groups.Get(rest);
+                    if (group is null) { Say(groups.Create(rest).Message); group = groups.Get(rest); }
+                }
+
+                if (group is null) { Say("No group yet. Use /smotmb listen <new group name>."); break; }
+
+                listener.Start(group);
+                Say($"Listening: items you link in the ECHO channel go into \"{group.Name}\". " +
+                    "Type /e first so nothing is said to other players. /smotmb stop to finish.");
+                break;
+            }
+
+            case "stop":
+                if (listener.IsListening) { listener.Stop(); Say("Stopped listening."); }
+                else Say("Not listening.");
+                break;
+
             default:
-                Say("Usage: /smotmb  |  /smotmb create <name>  |  /smotmb delete <name>  |  /smotmb settings");
+                Say("Unknown command. Type /smotmb help for the list.");
                 break;
         }
     }
 
-    // Print a line into the player's chat window.
-    private static void Say(string message) => Plugin.ChatGui.Print($"[Smot's Plugins] {message}");
+    // Splits  Crafting Mats "iron ore, copper ore"  into the name and the text inside the quotes.
+    // No quotes means it's all name. A missing closing quote is forgiven.
+    private static void SplitNameAndItems(string rest, out string name, out string items)
+    {
+        var open = rest.IndexOf('"');
+        if (open < 0) { name = rest.Trim(); items = ""; return; }
 
-    public void Dispose() => client.Dispose();
+        name = rest[..open].Trim();
+        var close = rest.LastIndexOf('"');
+        items = close > open ? rest[(open + 1)..close] : rest[(open + 1)..];
+    }
+
+    private string AddNames(ItemGroup group, string itemText)
+    {
+        var (added, problems) = groups.AddByNames(group, itemText);
+        var text = $"Added {added} item{(added == 1 ? "" : "s")}.";
+        return problems.Count > 0 ? $"{text} Problems: {string.Join(" ", problems)}" : text;
+    }
+
+    // Runs every draw frame; does nothing unless an export is waiting.
+    private void DrainClipboard()
+    {
+        if (pendingCopy is null) return;
+        ImGui.SetClipboardText(pendingCopy);
+        pendingCopy = null;
+        Say(pendingCopyMessage);
+    }
+
+    // Print a line into the player's chat window.
+    private static void Say(string message) => Plugin.ChatGui.Print($"{ChatItemListener.OwnPrefix} {message}");
+
+    public void Dispose()
+    {
+        listener.Dispose();
+        client.Dispose();
+    }
 }
