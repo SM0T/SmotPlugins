@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/UniversalisClient.cs  -  TALKING TO THE OUTSIDE WORLD
+// Modules/MarketBoard/Data/UniversalisClient.cs  -  TALKING TO THE OUTSIDE WORLD
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Dalamud gives plugins NO direct access to market board data. The community-standard
 // answer is Universalis (universalis.app): players' clients upload what they see on the
 // board, and Universalis serves it back over a public web API. So the plugin is really a
@@ -139,7 +141,9 @@ public sealed class UniversalisClient : IDisposable
                     World: l.TryGetProperty("worldName", out var w) ? w.GetString() ?? "" : "",
                     // QUIRK: this timestamp is in SECONDS while lastUploadTime above is MILLISECONDS.
                     LastReview: DateTimeOffset.FromUnixTimeSeconds(
-                        l.TryGetProperty("lastReviewTime", out var r) ? r.GetInt64() : 0)));
+                        l.TryGetProperty("lastReviewTime", out var r) ? r.GetInt64() : 0),
+                    // The buyer fee for this stack (the API calls it the Gil sales tax), or -1 if absent.
+                    Tax: l.TryGetProperty("tax", out var tax) && tax.ValueKind == JsonValueKind.Number ? tax.GetInt64() : -1));
             }
         }
 

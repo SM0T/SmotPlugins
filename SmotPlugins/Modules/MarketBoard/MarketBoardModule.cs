@@ -1,5 +1,7 @@
 // =====================================================================================
 // Modules/MarketBoard/MarketBoardModule.cs  -  THE GLUE FOR THIS FEATURE
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Implements IModule. Its job is lifecycle: when turned ON, create the windows and register
 // the command; when turned OFF, undo both. It also owns the chat command parsing.
 // =====================================================================================
@@ -18,6 +20,7 @@ public sealed class MarketBoardModule : IModule
     private static readonly string[] HelpLines =
     {
         "/smotmb : open the market board",
+        "Hover an item in game and press your lookup key (default Tab) to see its prices",
         "/smotmb settings : open the settings",
         "/smotmb create <name> [\"item, item\"] : make a group, optionally filled by item name",
         "/smotmb add <group> \"item, item\" : add items by name",
@@ -38,6 +41,7 @@ public sealed class MarketBoardModule : IModule
     private MarketBoardWindow? window;
     private MarketBoardSettingsWindow? settings;
     private WorldDirectory? directory;
+    private HotkeyService? hotkeys;
 
     // A command runs outside the UI's draw frame, but the clipboard is an ImGui call, so the
     // command only QUEUES the text and the next draw frame copies it.
@@ -59,12 +63,14 @@ public sealed class MarketBoardModule : IModule
     public void Enable()
     {
         directory = new WorldDirectory(config, client);
-        window = new MarketBoardWindow(config, client, catalog, groups, listener, OpenSettings);
-        settings = new MarketBoardSettingsWindow(config, directory, window.OnLayoutChanged, window.RecomputeSummaries);
+        hotkeys = new HotkeyService(config, OnLookup);
+        window = new MarketBoardWindow(config, client, catalog, groups, listener, hotkeys, OpenSettings);
+        settings = new MarketBoardSettingsWindow(config, directory, hotkeys, window.OnLayoutChanged, window.RecomputeSummaries);
 
         windows.AddWindow(window);
         windows.AddWindow(settings);
         Plugin.PluginInterface.UiBuilder.Draw += DrainClipboard;
+        Plugin.PluginInterface.UiBuilder.Draw += hotkeys.Tick;      // watch the keyboard once per frame
 
         Plugin.CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
@@ -77,6 +83,8 @@ public sealed class MarketBoardModule : IModule
     {
         Plugin.CommandManager.RemoveHandler(CommandName);
         Plugin.PluginInterface.UiBuilder.Draw -= DrainClipboard;
+        if (hotkeys is not null) Plugin.PluginInterface.UiBuilder.Draw -= hotkeys.Tick;
+        hotkeys = null;
         listener.Stop();                       // unsubscribe from chat
 
         if (settings is not null) { windows.RemoveWindow(settings); settings = null; }
@@ -223,6 +231,18 @@ public sealed class MarketBoardModule : IModule
         var (added, problems) = groups.AddByNames(group, itemText);
         var text = $"Added {added} item{(added == 1 ? "" : "s")}.";
         return problems.Count > 0 ? $"{text} Problems: {string.Join(" ", problems)}" : text;
+    }
+
+    // The lookup hotkey was pressed over an item in the game.
+    private void OnLookup(uint id)
+    {
+        if (window is null) return;
+        if (!catalog.Contains(id))
+        {
+            Say("That item can't be sold on the market board.");
+            return;
+        }
+        window.QuickLook(id);
     }
 
     // Runs every draw frame; does nothing unless an export is waiting.

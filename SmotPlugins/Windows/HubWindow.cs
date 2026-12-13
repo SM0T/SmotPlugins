@@ -1,5 +1,7 @@
 // =====================================================================================
-// HubWindow.cs  -  THE "SETTINGS PAGE" LISTING EVERY MODULE
+// Windows/HubWindow.cs  -  THE "SETTINGS PAGE" LISTING EVERY MODULE
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // ImGui is an IMMEDIATE-MODE UI: there are no button objects that live between frames.
 // Every frame, Draw() re-describes the whole UI from scratch ("if there's a button here,
 // and it was clicked, do X"). It feels odd at first but it means UI state can't get out of

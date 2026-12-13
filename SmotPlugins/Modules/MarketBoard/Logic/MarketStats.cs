@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/MarketStats.cs  -  THE "DON'T BELIEVE THE 1 GIL LISTING" MATH
+// Modules/MarketBoard/Logic/MarketStats.cs  -  THE "DON'T BELIEVE THE 1 GIL LISTING" MATH
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Pure functions: data in, numbers out. No game, no network, no UI. IDEA: keep the "brain"
 // of a feature free of side effects. It's trivially unit-testable (feed it fake listings,
 // check the output) and you can reuse it anywhere (plugin, web API, a console tool).
@@ -13,7 +15,25 @@ namespace SmotPlugins.Modules.MarketBoard;
 
 // IDEA: `record` = an immutable data holder with free equality/ToString. Immutable data is
 // safe to hand between threads (network thread builds it, UI thread reads it).
-public sealed record Listing(long PricePerUnit, int Quantity, bool IsHq, string World, DateTimeOffset LastReview);
+// Tax is the buyer fee Universalis reports for the whole stack (-1 = the field was missing).
+public sealed record Listing(long PricePerUnit, int Quantity, bool IsHq, string World, DateTimeOffset LastReview, long Tax = -1)
+{
+    // If the API ever stops sending the fee, estimate it rather than silently showing no fee.
+    private const double EstimatedBuyerFeeRate = 0.05;
+
+    // What one unit REALLY costs you: the stack's price plus the fee, divided by the quantity.
+    // We use the exact fee from the API when we have it, because the game rounds per stack.
+    public double CostPerUnit
+    {
+        get
+        {
+            if (Quantity <= 0) return PricePerUnit;
+            var stack = PricePerUnit * (double)Quantity;
+            var fee = Tax >= 0 ? Tax : stack * EstimatedBuyerFeeRate;
+            return (stack + fee) / Quantity;
+        }
+    }
+}
 
 // One completed sale (from Universalis's recent history). The buyer's name is deliberately NOT
 // kept: we don't need it, and not storing data you don't need is the safest privacy policy.
@@ -68,9 +88,9 @@ public static class MarketStats
         // x1.4826 rescales it to be comparable to a standard deviation for bell-shaped data.
         var mad = Median(logs.Select(x => Math.Abs(x - median)).ToList()) * 1.4826;
 
-        // CHANGED: the old version had a tiny fixed floor (~20%), so in a falling market a
-        // listing at 40 next to a median of 100 got thrown away, even though 40 is a real price
-        // you'd have to undercut. Now the allowed distance is the LARGER of:
+        // How far from the median still counts as a real price? A fixed tight band would throw
+        // away a listing at 40 next to a median of 100, even though in a falling market 40 is a
+        // real price you'd have to undercut. So the allowed distance is the LARGER of:
         //   (a) the user's range setting (4x by default), and
         //   (b) what the data's own spread suggests (a wildly spread market earns more slack).
         // 1 gil and 9,999,999,999 are still hundreds of times away, so they're still caught.

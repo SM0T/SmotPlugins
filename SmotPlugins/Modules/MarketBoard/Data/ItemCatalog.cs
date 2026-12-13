@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/ItemCatalog.cs  -  ITEM NAMES FROM THE GAME'S OWN DATA FILES
+// Modules/MarketBoard/Data/ItemCatalog.cs  -  ITEM NAMES FROM THE GAME'S OWN DATA FILES
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // The game ships its data as "Excel sheets" (tables). Dalamud exposes them through
 // IDataManager, using a library called Lumina. The Item sheet has one row per item:
 // id, name, whether it can be sold, and much more. We read it once and keep a search index.
@@ -16,9 +18,9 @@ namespace SmotPlugins.Modules.MarketBoard;
 internal sealed record ItemInfo(
     string Description, uint ItemLevel, string Category,
     byte Rarity, uint RequiredLevel, string Jobs, uint StackSize,
-    uint VendorSell, bool IsUnique)
+    uint VendorSell, uint ShopPrice, bool IsUnique)
 {
-    public static readonly ItemInfo Empty = new("", 0, "", 1, 0, "", 1, 0, false);
+    public static readonly ItemInfo Empty = new("", 0, "", 1, 0, "", 1, 0, 0, false);
 }
 
 internal sealed class ItemCatalog
@@ -86,11 +88,42 @@ internal sealed class ItemCatalog
                 row.ClassJobCategory.ValueNullable?.Name.ExtractText() ?? "",
                 row.StackSize,
                 row.PriceLow,                // PriceLow = what a vendor PAYS YOU for it (PriceMid is what they charge)
+                row.PriceMid,                // PriceMid = what an NPC shop CHARGES for it
                 row.IsUnique);
         }
 
         infoCache[id] = info;
         return info;
+    }
+
+    // The price an NPC shop charges for this item, or 0 if no gil shop sells it. The sheet's
+    // PriceMid exists even for items nobody sells, so we also need the set of items that really
+    // appear in a shop. IDEA: build a lookup set ONCE (on first use), then every check is O(1).
+    private HashSet<uint>? npcSold;
+
+    public uint NpcPriceOf(uint id)
+    {
+        npcSold ??= BuildNpcSoldSet();
+        return npcSold.Contains(id) ? GetInfo(id).ShopPrice : 0;
+    }
+
+    private static HashSet<uint> BuildNpcSoldSet()
+    {
+        var set = new HashSet<uint>();
+        try
+        {
+            // Every row of every gil shop's stock list, collecting the item ids.
+            var sheet = Plugin.DataManager.GetSubrowExcelSheet<GilShopItem>();
+            foreach (var shop in sheet)
+                foreach (var entry in shop)
+                    set.Add(entry.Item.RowId);
+        }
+        catch (Exception ex)
+        {
+            // Never let a data quirk break the plugin: orange highlighting just switches off.
+            Plugin.Log.Warning(ex, "Couldn't read the NPC shop list; the orange highlight is off.");
+        }
+        return set;
     }
 
     // Is this a real, market-tradable item? (Untradable items are filtered out when we load.)

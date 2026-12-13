@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/GroupShare.cs  -  SHARE CODES FOR GROUPS
+// Modules/MarketBoard/Logic/GroupShare.cs  -  SHARE CODES FOR GROUPS
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // A share code is one line of text that holds a group's name and item ids, so you can paste
 // it to a friend in Discord and they can import it. Format:  SMOTMB1:<url-safe base64>
 //

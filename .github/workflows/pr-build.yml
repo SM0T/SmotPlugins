@@ -1,4 +1,4 @@
-name: goatcorp (smpl) PR Builder for SmotPlugins
+name: PR build
 
 on:
   pull_request:

@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/WorldDirectory.cs  -  THE REGION / DATA CENTER / WORLD LISTS
+// Modules/MarketBoard/Data/WorldDirectory.cs  -  THE REGION / DATA CENTER / WORLD LISTS
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Loads the lists from Universalis once, caches them in the config, and serves them to the
 // settings dropdowns. It only fetches when the settings window is actually open and the cache
 // is missing or older than 30 days, so a normal session makes ZERO extra requests.
@@ -69,10 +71,10 @@ internal sealed class WorldDirectory : IDisposable
         _ = Task.Run(async () =>
         {
             try { pending = await client.FetchDirectoryAsync(cts.Token); }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested) { }   // only OUR cancel is silent; a timeout is an error
             catch (Exception ex)
             {
-                error = ex.Message;
+                error = FriendlyError.Describe(ex);
                 Plugin.Log.Error(ex, "World list fetch failed");
             }
             finally { loading = false; }

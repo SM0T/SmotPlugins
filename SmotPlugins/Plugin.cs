@@ -18,6 +18,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using SmotPlugins.Modules;
 using SmotPlugins.Modules.MarketBoard;
+using SmotPlugins.Modules.Timers;
 
 namespace SmotPlugins;
 
@@ -35,6 +36,12 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IKeyState KeyState { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IToastGui ToastGui { get; private set; } = null!;
+    [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
 
     private const string HubCommand = "/smot";
 
@@ -60,6 +67,7 @@ public sealed class Plugin : IDalamudPlugin
         // never reach into global state. Adding a module = one new line here.
         modules = new ModuleManager(Config);
         modules.Register(new MarketBoardModule(Config, Windows));
+        modules.Register(new TimerModule(Config, Windows));
         // modules.Register(new SomeFutureModule(Config, Windows));   <- future plugins go here
 
         // 3) The hub window lists every module with an on/off checkbox.

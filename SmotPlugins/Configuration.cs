@@ -1,5 +1,7 @@
 // =====================================================================================
 // Configuration.cs  -  EVERYTHING THAT SURVIVES A RESTART
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Dalamud serializes this object to JSON in its plugin config folder. Rules of thumb:
 //   * public get/set properties only (that's what the serializer sees)
 //   * a parameterless constructor (the serializer builds the object, then fills it)
@@ -20,10 +22,11 @@ public sealed class Configuration : IPluginConfiguration
     public int Version { get; set; } = 1;
 
     // Module id -> enabled? Missing key = never touched = off.
-    public Dictionary<string, bool> EnabledModules { get; set; } = new();
+    public Dictionary<string, bool> EnabledModules { get; set; } = [];
 
     // IDEA: each module owns ONE nested settings object. The hub doesn't know what's inside.
     public MarketBoardSettings MarketBoard { get; set; } = new();
+    public TimerSettings Timers { get; set; } = new();
 
     public static Configuration Load()
     {

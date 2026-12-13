@@ -1,83 +1,79 @@
-Smot's Plugins - a hub of toggleable FFXIV (Dalamud) modules.
-Designed and maintained by smot smot.
-Code co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+# Smot's Plugins
 
+A hub plugin for FFXIV ([Dalamud](https://dalamud.dev)) that bundles small quality-of-life **modules**. Each module can be switched on or off from the hub window, and a switched-off module costs nothing: no windows, no commands, no network.
 
-> ⚠️ **Don't click Fork!**
-> 
-> This is a GitHub Template repo. If you want to use this for a plugin, [use this template][new-repo] to make a new repo!
->
-> ![image](https://github.com/goatcorp/SamplePlugin/assets/16760685/d9732094-e1ed-4769-a70b-58ed2b92580c)
+Designed and maintained by **smot smot**. The code was **co-written with Claude (Anthropic)**; see [Credits and AI disclosure](#credits-and-ai-disclosure).
 
-# SamplePlugin
+## Modules
 
-[![Use This Template badge](https://img.shields.io/badge/Use%20This%20Template-0?logo=github&labelColor=grey)][new-repo]
+### Market Board Groups
 
+Look up market prices for whole groups of items at once, using data from [Universalis](https://universalis.app).
 
-Simple example plugin for Dalamud.
+- Item groups with a search box, icons and an in-game-style hover tooltip.
+- Prices that ignore junk listings (1 gil or 9,999,999,999 gil): average, lowest trusted price, and a confidence score that explains itself.
+- Click an item for every current listing plus its recent sales.
+- Buyer fee view (what you would really pay), shown with a toggle or by holding a key.
+- Gold prices are below what a vendor pays you; orange prices are above what an NPC shop charges.
+- Hover an item anywhere in the game and press a hotkey (default Tab) to look it up. Hotkeys can be rebound, including combos like Ctrl+K.
+- Click an item's icon to copy its name; the chat shows a real item link.
+- "Listen" mode: link items in the Echo channel and they are added to a group.
+- Share a group as a one-line code and import other people's.
+- Region, data center or world scope; configurable layout; sortable list.
 
-This is not designed to be the simplest possible example, but it is also not designed to cover everything you might want to do. For more detailed questions, come ask in [the Discord](https://discord.gg/holdshift).
+### Timers
 
-## Main Points
+Countdowns, stopwatches and repeating loops that survive log-offs and game restarts, with per-timer windows, per-character timers, and chat, toast, sound or flash alerts.
 
-* Simple functional plugin
-  * Slash command
-  * Main UI
-  * Settings UI
-  * Image loading
-  * Plugin json
-* Simple, slightly-improved plugin configuration handling
-* Project organization
-  * Copies all necessary plugin files to the output directory
-    * Does not copy dependencies that are provided by dalamud
-    * Output directory can be zipped directly and have exactly what is required
-  * Hides data files from visual studio to reduce clutter
-    * Also allows having data files in different paths than VS would usually allow if done in the IDE directly
+## Commands
 
+| Command | What it does |
+|---|---|
+| `/smot` | Open the hub (turn modules on or off) |
+| `/smotmb` | Open the market board. `/smotmb help` lists everything: `create`, `add`, `delete`, `rename`, `export`, `import`, `listen`, `stop`, `settings` |
+| `/smottimer` | Open the timer list. `/smottimer help` lists everything: `start`, `sw`, `loop`, `pause`, `resume`, `reset`, `lap`, `rename`, `list`, `window`, `config` and more |
 
-The intention is less that any of this is used directly in other projects, and more to show how similar things can be done.
+## Project layout
 
-## How To Use
+```
+SmotPlugins/                       repo root
+├─ SmotPlugins.slnx                solution
+├─ PROJECT_NOTES.md                architecture notes and conventions (start here when working on the code)
+└─ SmotPlugins/                    the plugin project
+   ├─ Plugin.cs                    entry point and Dalamud services
+   ├─ Configuration.cs             saved settings (one nested settings object per module)
+   ├─ Windows/                     the hub window
+   ├─ Shared/                      small helpers every module can use
+   └─ Modules/
+      ├─ ModuleManager.cs          the module contract and the on/off manager
+      ├─ MarketBoard/              UI/, Data/, Logic/
+      └─ Timers/                   UI/, Logic/
+```
 
-### Getting Started
+## Building
 
-To begin, [clone this template repository][new-repo] to your own GitHub account. This will automatically bring in everything you need to get a jumpstart on development. You do not need to fork this repository unless you intend to contribute modifications to it.
+Requirements: XIVLauncher with FINAL FANTASY XIV and Dalamud installed and run at least once, and the .NET SDK that matches the project (the build uses `Dalamud.NET.Sdk`).
 
-Be sure to also check out the [Dalamud Developer Docs][dalamud-docs] for helpful information about building your own plugin. The Developer Docs includes helpful information about all sorts of things, including [how to submit][submit] your newly-created plugin to the official repository. Assuming you use this template repository, the provided project build configuration and license are already chosen to make everything a breeze.
+1. Open `SmotPlugins.slnx` in Visual Studio or JetBrains Rider and build. The plugin lands in `SmotPlugins/bin/x64/Debug/`.
+2. In game, type `/xlsettings`, open **Experimental**, and add the full path to `SmotPlugins.dll` under **Dev Plugin Locations**.
+3. Type `/xlplugins`, go to **Dev Tools > Installed Dev Plugins**, and enable Smot's Plugins.
+4. Type `/smot` to open the hub.
 
-[new-repo]: https://github.com/new?template_name=SamplePlugin&template_owner=goatcorp
-[dalamud-docs]: https://dalamud.dev
-[submit]: https://dalamud.dev/plugin-publishing/submission
+Dalamud reads `SmotPlugins/SmotPlugins.json` next to the DLL for the plugin's name and description.
 
-### Prerequisites
+## Notes
 
-SmotPlugins assumes all the following prerequisites are met:
+- Dalamud plugins are third-party tools that Square Enix does not support. Use them at your own risk.
+- Market prices come from Universalis, a community service. The plugin asks for each item at most once every couple of minutes (configurable) and sends only the item ids and the region, data center or world you chose.
 
-* XIVLauncher, FINAL FANTASY XIV, and Dalamud have all been installed and the game has been run with Dalamud at least once.
-* XIVLauncher is installed to its default directories and configurations.
-  * If a custom path is required for Dalamud's dev directory, it must be set with the `DALAMUD_HOME` environment variable.
-* A .NET Core 8 SDK has been installed and configured, or is otherwise available. (In most cases, the IDE will take care of this.)
+## Credits and AI disclosure
 
-### Building
+- Design, direction, testing and decisions: **smot smot**.
+- Code written with **Claude Sonnet 5.5 (Anthropic)**, December 2026. Claude wrote most of the code from smot smot's requirements and feedback; smot smot builds and tests it in game.
+- If you submit a plugin to Dalamud's official repository, read their [AI Usage Policy](https://dalamud.dev/plugin-publishing/ai-policy) and disclose your level of AI use.
 
-1. Open up `SmotPlugins.sln` in your C# editor of choice (likely [Visual Studio](https://visualstudio.microsoft.com) or [JetBrains Rider](https://www.jetbrains.com/rider/)).
-2. Build the solution. By default, this will build a `Debug` build, but you can switch to `Release` in your IDE.
-3. The resulting plugin can be found at `SmotPlugins/bin/x64/Debug/SmotPlugins.dll` (or `Release` if appropriate.)
+All participation in this repository is governed by Dalamud's [Code of Conduct](https://dalamud.dev/code-of-conduct).
 
-### Activating in-game
+## License
 
-1. Launch the game and use `/xlsettings` in chat or `xlsettings` in the Dalamud Console to open up the Dalamud settings.
-    * In here, go to `Experimental`, and add the full path to the `SmotPlugins.dll` to the list of Dev Plugin Locations.
-2. Next, use `/xlplugins` (chat) or `xlplugins` (console) to open up the Plugin Installer.
-    * In here, go to `Dev Tools > Installed Dev Plugins`, and the `SmotPlugins` should be visible. Enable it.
-3. You should now be able to use `/pmycommand` (chat) or `pmycommand` (console)!
-
-Note that you only need to add it to the Dev Plugin Locations once (Step 1); it is preserved afterwards. You can disable, enable, or load your plugin on startup through the Plugin Installer.
-
-### Reconfiguring for your own uses
-
-Replace all references to `SmotPlugins` in all the files and filenames with your desired name, then start building the plugin of your dreams. You'll figure it out 😁
-
-Dalamud will load the JSON file (by default, `SmotPlugins/SmotPlugins.json`) next to your DLL and use it for metadata, including the description for your plugin in the Plugin Installer. Make sure to update this with information relevant to _your_ plugin!
-
-All participation in this repository is governed by our [Code of Conduct](https://dalamud.dev/code-of-conduct). If you used AI tooling at any point, review the [AI Usage Policy](https://dalamud.dev/plugin-publishing/ai-policy) and disclose your level of AI use. Entirely AI-generated submissions will be rejected, and undisclosed AI use may result in a ban.
+[AGPL-3.0](LICENSE.md), inherited from the Dalamud plugin template this project started from.

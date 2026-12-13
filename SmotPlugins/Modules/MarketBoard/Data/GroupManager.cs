@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/GroupManager.cs  -  ALL GROUP OPERATIONS IN ONE PLACE
+// Modules/MarketBoard/Data/GroupManager.cs  -  ALL GROUP OPERATIONS IN ONE PLACE
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Groups are changed from the window, from chat commands, from the chat listener and from
 // imports. IDEA: when several callers need the same operation, give it ONE home. Validation
 // rules (no blank names, no duplicates) then can't drift apart. Each method returns

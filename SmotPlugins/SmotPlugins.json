@@ -2,8 +2,9 @@
   "Author": "smot smot",
   "Name": "Smot's Plugins",
   "InternalName": "SmotPlugins",
+  "RepoUrl": "https://github.com/SM0T/SmotPlugins",
   "Punchline": "A hub of small quality-of-life modules you can switch on and off.",
-  "Description": "Smot's Plugins is a hub plugin that bundles several modules, each individually toggleable. Includes a market board module with item groups and outlier-resistant price summaries (data from Universalis). Commands: /smot (hub), /smotmb (market board).",
-  "Tags": ["market board", "utility", "universalis"],
+  "Description": "Smot's Plugins is a hub plugin that bundles several modules, each individually toggleable. Includes a market board module with item groups and outlier-resistant price summaries (data from Universalis), and a timer module with timers, stopwatches and loops that survive restarts. Commands: /smot (hub), /smotmb (market board), /smottimer (timers).",
+  "Tags": ["market board", "utility", "universalis", "timer", "stopwatch"],
   "ApplicableVersion": "any"
 }

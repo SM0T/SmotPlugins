@@ -1,5 +1,7 @@
 // =====================================================================================
 // Modules/ModuleManager.cs  -  THE "PLUGIN INSIDE A PLUGIN" SYSTEM
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Two things live here: the IModule contract, and the manager that starts/stops modules.
 // This is a tiny version of how big systems do extensibility (VS Code extensions, browser
 // add-ons, game mods): a host defines a small contract, and features implement it.

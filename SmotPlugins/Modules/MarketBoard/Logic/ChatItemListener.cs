@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/ChatItemListener.cs  -  "LINK ITEMS IN CHAT TO ADD THEM"
+// Modules/MarketBoard/Logic/ChatItemListener.cs  -  "LINK ITEMS IN CHAT TO ADD THEM"
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // When you link an item in FFXIV chat (right-click an item > Link), the chat message carries a
 // special ItemPayload with the item's id. Dalamud lets plugins see every chat message, so while
 // "listening" we pull those payloads out and add the items to a group.
@@ -71,7 +73,7 @@ internal sealed class ChatItemListener : IDisposable
     // Game events arrive on the game's main thread, the same one that draws our windows, so
     // changing the group here can't collide with the UI mid-draw (unlike our network tasks).
     //
-    // CHANGED for Dalamud API 15: the event now hands over ONE object (IChatMessage) instead of
+    // Dalamud API 15 hands over ONE object (IChatMessage) instead of
     // separate type/sender/message parameters. IDEA: bundling parameters into one object lets an
     // API add new fields later without breaking every subscriber's method signature.
     private void OnChat(IChatMessage chat)
@@ -94,7 +96,7 @@ internal sealed class ChatItemListener : IDisposable
             return;
         }
 
-        var ids = chat.Message.Payloads.OfType<ItemPayload>().Select(p => Normalize(p.ItemId)).Distinct().ToList();
+        var ids = chat.Message.Payloads.OfType<ItemPayload>().Select(p => ItemIds.Normalize(p.ItemId)).Distinct().ToList();
         if (ids.Count == 0) return;     // an Echo line with no item link: ignore it
         lastActivity = DateTimeOffset.UtcNow;
 
@@ -116,8 +118,4 @@ internal sealed class ChatItemListener : IDisposable
         say($"{string.Join("; ", parts)} -> \"{target.Name}\" ({target.ItemIds.Count} items).");
     }
 
-    // Item ids in chat can carry a flag: +1,000,000 means high quality, +500,000 means
-    // collectable. Strip it so "Iron Ore HQ" and "Iron Ore" are the same market item.
-    private static uint Normalize(uint raw) =>
-        raw >= 1_000_000 ? raw - 1_000_000 : raw >= 500_000 ? raw - 500_000 : raw;
 }

@@ -1,5 +1,7 @@
 // =====================================================================================
-// Modules/MarketBoard/MarketBoardSettingsWindow.cs  -  SETTINGS FOR THIS MODULE ONLY
+// Modules/MarketBoard/UI/MarketBoardSettingsWindow.cs  -  SETTINGS FOR THIS MODULE ONLY
+// Co-written with Claude Sonnet 5.5 (Anthropic), December 2026.
+//
 // Opened from the "Settings" button in the market window or with /smotmb settings.
 // It doesn't know how the main window works. It just calls two callbacks when a setting
 // changes. IDEA: CALLBACKS (Action) decouple things: this window says "something changed"
@@ -11,6 +13,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using SmotPlugins.Shared;
 
 namespace SmotPlugins.Modules.MarketBoard;
 
@@ -18,17 +21,19 @@ internal sealed class MarketBoardSettingsWindow : Window
 {
     private readonly Configuration config;
     private readonly WorldDirectory directory;
+    private readonly HotkeyService hotkeys;
     private readonly Action onLayoutChanged;          // any setting that changes the window's height
     private readonly Action onOutlierRangeChanged;
 
     private MarketBoardSettings S => config.MarketBoard;
 
-    public MarketBoardSettingsWindow(Configuration config, WorldDirectory directory,
+    public MarketBoardSettingsWindow(Configuration config, WorldDirectory directory, HotkeyService hotkeys,
         Action onLayoutChanged, Action onOutlierRangeChanged)
         : base("Market Board Settings###SmotMarketBoardSettings")
     {
         this.config = config;
         this.directory = directory;
+        this.hotkeys = hotkeys;
         this.onLayoutChanged = onLayoutChanged;
         this.onOutlierRangeChanged = onOutlierRangeChanged;
 
@@ -81,7 +86,7 @@ internal sealed class MarketBoardSettingsWindow : Window
         ImGui.TextUnformatted("Layout");
         ImGui.Separator();
 
-        // CHANGED: one list-height setting instead of two. The item list is ALWAYS this many rows
+        // One list-height setting: the item list is ALWAYS this many rows
         // tall (blank when you have fewer items, scrolling when you have more), so nothing below
         // it ever moves and the window is always sized for exactly what's in it.
         if (IntSlider("List height##listrows", S.ListRows, 3, 30, out var listRows))
@@ -89,18 +94,18 @@ internal sealed class MarketBoardSettingsWindow : Window
             S.ListRows = listRows;
             onLayoutChanged();
         }
-        Hint("How many rows tall the item list is. Fewer items leave blank space, more items scroll.");
+        UiHelpers.Hint("How many rows tall the item list is. Fewer items leave blank space, more items scroll.");
 
         if (IntSlider("Search results rows##editrows", S.EditRows, 3, 15, out var editRows))
         {
             S.EditRows = editRows;
             onLayoutChanged();
         }
-        Hint("Height of the search results list.");
+        UiHelpers.Hint("Height of the search results list.");
 
         if (IntSlider("Max search results##maxsearch", S.MaxSearchResults, 10, 500, out var maxSearch))
             S.MaxSearchResults = maxSearch;
-        Hint("Extra matches are cut off; type more letters to narrow the search.");
+        UiHelpers.Hint("Extra matches are cut off; type more letters to narrow the search.");
 
         // ---- Prices --------------------------------------------------------------------
         ImGui.Spacing();
@@ -115,21 +120,56 @@ internal sealed class MarketBoardSettingsWindow : Window
             onOutlierRangeChanged();          // recalculates from data we already have: no new requests
         }
         if (ImGui.IsItemDeactivatedAfterEdit()) config.Save();
-        Hint("Listings this many times above/below the median are ignored. Higher keeps more of a falling market.");
+        UiHelpers.Hint("Listings this many times above/below the median are ignored. Higher keeps more of a falling market.");
 
         // Floor of 30s: below that you'd mostly be re-downloading identical data from a free service.
         if (IntSlider("Refresh cooldown##cooldown", S.RefreshCooldownSeconds, 30, 900, out var cooldown, "%d s"))
             S.RefreshCooldownSeconds = cooldown;
-        Hint("Refresh skips items fetched more recently than this.");
+        UiHelpers.Hint("Refresh skips items fetched more recently than this.");
+
+        // ---- Hotkeys -------------------------------------------------------------------
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Hotkeys");
+        ImGui.Separator();
+
+        var lookupOn = S.LookupHotkeyEnabled;
+        if (ImGui.Checkbox("Look up the hovered item with a hotkey##lookupon", ref lookupOn))
+        {
+            S.LookupHotkeyEnabled = lookupOn;
+            config.Save();
+        }
+
+        BindingRow("Lookup key", S.LookupKey, HotkeyTarget.Lookup, () => S.LookupKey = KeyBinding.DefaultLookup());
+        BindingRow("Show buyer fee (hold)", S.FeeKey, HotkeyTarget.Fee, () => S.FeeKey = KeyBinding.DefaultFee());
+        UiHelpers.Hint("Click Change, then press the key or combination you want, for example Ctrl+K. To use a modifier on its own (like Shift), press it and let go. Esc cancels. The game still receives the keys you press, and the lookup key does not stop the game from using it too.");
     }
 
-    // Grey helper text that wraps instead of running off the edge of the window.
-    private static void Hint(string text)
+    // One row: the label, the current binding, and Change / Reset buttons.
+    private void BindingRow(string label, KeyBinding current, HotkeyTarget target, Action reset)
     {
-        ImGui.PushTextWrapPos(0f);
-        ImGui.TextDisabled(text);
-        ImGui.PopTextWrapPos();
+        var capturing = hotkeys.Capturing == target;
+
+        ImGui.TextUnformatted($"{label}:");
+        ImGui.SameLine();
+        if (capturing) ImGui.TextColored(new Vector4(1f, 0.85f, 0.3f, 1f), "press a key...");
+        else ImGui.TextUnformatted(current.Describe());
+
+        ImGui.SameLine();
+        if (capturing)
+        {
+            if (ImGui.SmallButton($"Cancel##cap{target}")) hotkeys.CancelCapture();
+        }
+        else if (ImGui.SmallButton($"Change##cap{target}")) hotkeys.BeginCapture(target);
+
+        ImGui.SameLine();
+        if (ImGui.SmallButton($"Reset##rst{target}"))
+        {
+            hotkeys.CancelCapture();
+            reset();
+            config.Save();
+        }
     }
+
 
     // A slider that saves when the drag ENDS (not 60 times a second while dragging).
     // Returns true on every frame the value changes; the new value comes back in `result`.
